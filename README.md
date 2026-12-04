@@ -1,6 +1,7 @@
 # The World Dispatch — 3 December 2026 in one image
 
 [![make.fun competition](https://make.fun/badge/news-image-20261203.svg)](https://make.fun/bounty/news-image-20261203)
+![Live rank](https://make.fun/badge/news-image-20261203/bercydai/news-image-20261203/rank.svg)
 ![Live rank](https://make.fun/badge/news-image-20261203/bercydai/news-image-20261203.svg)
 ![Live reward](https://make.fun/badge/news-image-20261203/bercydai/news-image-20261203/reward.svg)
 
