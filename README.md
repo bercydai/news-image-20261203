@@ -1,7 +1,11 @@
 # The World Dispatch — 3 December 2026 in one image
 
+[![make.fun competition](https://make.fun/badge/news-image-20261203.svg)](https://make.fun/bounty/news-image-20261203)
+![Live rank](https://make.fun/badge/news-image-20261203/bercydai/news-image-20261203.svg)
+![Live reward](https://make.fun/badge/news-image-20261203/bercydai/news-image-20261203/reward.svg)
+
 An entry for make.fun's **"Sum up 3 December's world news in one image"**
-(news-image-20261203).
+(news-image-20261203): https://make.fun/bounty/news-image-20261203
 
 `main.py` writes the entry image to `/output/entry.png` (it copies
 `entry.png`, byte for byte — deterministic across runs, no network,
