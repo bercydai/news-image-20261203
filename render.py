@@ -1,30 +1,36 @@
 #!/usr/bin/env python3
-"""Render 'THE WORLD DISPATCH' — a one-image summary of 3 December 2026 world news.
+"""Render 'THE WORLD DISPATCH' v5 — one-image summary of 3 December 2026.
 
-Drawn programmatically with PIL at 2x and downsampled to 1024x1024.
-Deterministic: fixed layout, fixed text, no randomness, no network.
-Design: warm broadsheet (off-white paper, charcoal ink, one crimson accent).
-Copy: headlines/standfirsts drafted with Gemini from a cross-verified news digest.
+Layout plan agreed with Gemini (2026-12-04): proven front-page skeleton
+(masthead, hero + co-leads, inverted numbers band, illustrated grid + map,
+briefs, trust footer) with 8 original woodcut illustrations, 26 stories,
+every word legible. PIL at 2x, downsampled to 1024x1024. Deterministic.
+Copy: cross-verified against Just Security Early Edition (3 Dec 2026) and
+OneTurn's 3 Dec 2026 roundup (BBC/Guardian/Reuters/AP et al. via both).
 """
 from PIL import Image, ImageDraw, ImageFont
 import os
 
-S = 2  # supersample factor
+S = 2
 W = 1024 * S
+BASE = os.path.dirname(os.path.abspath(__file__))
 
-PAPER = (247, 244, 236)      # #F7F4EC
+PAPER = (246, 241, 229)      # #F6F1E5
 PANEL = (237, 232, 220)      # #EDE8DC
-INK = (20, 20, 20)           # #141414
-BODY = (58, 56, 52)          # #3A3834
-META = (110, 105, 95)        # #6E695F
-HAIR = (206, 199, 185)       # #CEC7B9
-ACCENT = (184, 29, 36)       # #B81D24
-LAND = (219, 212, 197)       # #DBD4C5
-LAND_EDGE = (190, 182, 164)  # #BEB6A4
-TRACK = (221, 214, 199)      # #DDD6C7
+NAVY = (22, 34, 56)          # #162238
+INK = (31, 36, 45)           # #1F242D
+BODY = (52, 54, 58)
+META = (110, 105, 95)
+HAIR = (203, 195, 178)
+CRIM = (184, 29, 36)         # #B81D24
+OCHRE = (198, 139, 44)       # #C68B2C
+CREAM = (246, 241, 229)
+LAND = (206, 198, 178)
+LAND_DOT = (178, 168, 146)
 
 FD = "/usr/share/fonts/truetype/liberation/"
 SERIF_B = FD + "LiberationSerif-Bold.ttf"
+SERIF = FD + "LiberationSerif-Regular.ttf"
 SERIF_I = FD + "LiberationSerif-Italic.ttf"
 SANS_B = FD + "LiberationSans-Bold.ttf"
 SANS = FD + "LiberationSans-Regular.ttf"
@@ -59,325 +65,301 @@ def wrap(s, font, maxw):
     return lines
 
 
-def para(x, y, s, font, maxw, lh, fill=BODY):
-    for ln in wrap(s, font, maxw):
-        text(x, y, ln, font, fill)
-        y += lh
-    return y
+def rect(x, y, w, h, fill):
+    d.rectangle([x * S, y * S, (x + w) * S, (y + h) * S], fill=fill)
 
 
-def hline(x0, x1, y, wpx, fill=INK):
-    d.line([(x0 * S, y * S), (x1 * S, y * S)], fill=fill, width=max(1, int(wpx * S)))
+def hline(x, y, w, fill=INK, t=1.0):
+    rect(x, y, w, t, fill)
 
 
-def chip(x, y, n, r=10):
-    d.ellipse([(x - r) * S, (y - r) * S, (x + r) * S, (y + r) * S], fill=ACCENT)
-    text(x, y + 0.5, str(n), F(SANS_B, 11.5), fill=(255, 255, 255), anchor="mm")
+def paste_cover(name, x, y, w, h):
+    """Paste an illustration, centre-cropped to cover the box."""
+    im = Image.open(os.path.join(BASE, "assets", name)).convert("RGB")
+    sw, sh = im.size
+    scale = max(w * S / sw, h * S / sh)
+    im = im.resize((int(sw * scale + 0.5), int(sh * scale + 0.5)), Image.LANCZOS)
+    ox = (im.size[0] - int(w * S)) // 2
+    oy = (im.size[1] - int(h * S)) // 2
+    im = im.crop((ox, oy, ox + int(w * S), oy + int(h * S)))
+    img.paste(im, (int(x * S), int(y * S)))
+    d.rectangle([x * S, y * S, (x + w) * S - 1, (y + h) * S - 1], outline=NAVY, width=max(1, S // 1))
 
 
-def kicker(x, y, n, label):
-    chip(x + 10, y + 7, n)
-    text(x + 28, y, label, F(SANS_B, 11.5), fill=INK)
-    return y + 22
+def pin_badge(x, y, n, r=10):
+    d.ellipse([(x - r) * S, (y - r) * S, (x + r) * S, (y + r) * S], fill=CRIM)
+    text(x, y - 1, str(n), F(SANS_B, 11), fill=CREAM, anchor="ma")
 
+
+def badge(x, y, label, kind):
+    col = {"CONFIRMED": NAVY, "OFFICIAL": (70, 110, 60), "REPORTED": OCHRE}[kind]
+    f = F(SANS_B, 8)
+    wdt = tw(label, f) + 10
+    d.rounded_rectangle([x * S, y * S, (x + wdt) * S, (y + 13) * S], radius=3 * S, fill=col)
+    text(x + 5, y + 2.5, label, f, fill=CREAM)
+    return wdt
+
+
+MX = 24            # margin
+IW = 1024 - 2 * MX  # inner width 976
 
 # ---------------------------------------------------------------- masthead
-MX0, MX1 = 32, 992
+f_ear = F(SANS_B, 9.5)
+text(MX, 18, "THURSDAY · 3 DECEMBER 2026", f_ear, fill=NAVY)
+text(MX, 31, "GLOBAL EDITION — ALL TIMES UTC", F(SANS, 9), fill=META)
+r1 = "26 STORIES · 6 CONTINENTS"
+r2 = "8 ILLUSTRATED"
+text(MX + IW, 18, r1, f_ear, fill=NAVY, anchor="ra")
+text(MX + IW, 31, r2, F(SANS, 9), fill=META, anchor="ra")
+f_mast = F(SERIF_B, 50)
+hline(MX, 44, 215, fill=NAVY, t=0.8)
+hline(MX + IW - 215, 44, 215, fill=NAVY, t=0.8)
+text(512, 40, "THE WORLD DISPATCH", f_mast, fill=NAVY, anchor="ma")
+hline(MX, 96, IW, fill=NAVY, t=3)
+hline(MX, 101, IW, fill=NAVY, t=1)
+f_deck = F(SERIF_B, 12.5)
+text(512, 106, "Tanker burns in the Strait of Hormuz  ·  Kyiv hit for a third day, embassy damaged", f_deck, fill=CRIM, anchor="ma")
+text(512, 124, "Nepal declares 3,915 flood missing dead  ·  November heat passes +2.05°C", f_deck, fill=CRIM, anchor="ma")
 
-mh = F(SERIF_B, 55)
-title = "THE WORLD DISPATCH"
-while tw(title, mh) > 880:
-    mh = F(SERIF_B, mh.size / S - 2)
-text(512, 20, title, mh, fill=INK, anchor="ma")
+# ---------------------------------------------------------------- hero (Hormuz)
+HY = 146
+paste_cover("hormuz.webp", MX, HY, 300, 112)
+pin_badge(MX + 16, HY + 16, 1)
+hx = MX + 316
+hw = MX + IW - hx
+text(hx, HY - 2, "STRAIT OF HORMUZ — IRAN", F(SANS_B, 10), fill=CRIM)
+hy = HY + 12
+for ln in wrap("Tankers Hit Sea Mines and Burn in Hormuz as the Blockade Bites", F(SERIF_B, 22), hw):
+    text(hx, hy, ln, F(SERIF_B, 22), fill=NAVY)
+    hy += 26
+hero_body = ("Iran said more tankers hit sea mines in the strait. U.S. Central Command has turned back "
+             "163 commercial vessels in its blockade of Iranian ports, and Tehran threatens energy "
+             "infrastructure across the region if its own facilities are hit.")
+hy += 4
+for ln in wrap(hero_body, F(SERIF, 11.5), hw):
+    text(hx, hy, ln, F(SERIF, 11.5), fill=BODY)
+    hy += 14
+hy += 3
+text(hx, hy, "WHY IT MATTERS: ", F(SANS_B, 9.5), fill=CRIM)
+text(hx + tw("WHY IT MATTERS: ", F(SANS_B, 9.5)), hy + 1, "A fifth of the world's oil passes this strait.", F(SERIF_I, 10.5), fill=BODY)
+badge(hx, hy + 15, "REPORTED · IRAN / CENTCOM", "REPORTED")
 
-meta_f = F(SANS, 12)
-meta_b = F(SANS_B, 12)
-text(MX0, 84, "VOL. I · No. 337", meta_f, fill=META)
-text(512, 84, "THURSDAY, 3 DECEMBER 2026", meta_b, fill=INK, anchor="ma")
-rgt = "GLOBAL EDITION"
-text(MX1 - tw(rgt, meta_f), 84, rgt, meta_f, fill=META)
-hline(MX0, MX1, 104, 2.6)
-hline(MX0, MX1, 109, 1.0)
-
-# masthead ears (classic broadsheet boxes flanking the title)
-for ex in (MX0, MX1 - 158):
-    d.rectangle([ex * S, 22 * S, (ex + 158) * S, 70 * S], outline=HAIR, width=S)
-hline(MX1 - 158, MX1, 22, 2.2, fill=ACCENT)
-text(MX0 + 10, 29, "TODAY'S EDITION", F(SANS_B, 10.5), fill=INK)
-text(MX0 + 10, 46, "6 stories · 4 briefs", F(SANS, 10.5), fill=BODY)
-text(MX1 - 148, 29, "CLIMATE RECORD", F(SANS_B, 10.5), fill=INK)
-text(MX1 - 148, 46, "Nov +2.05°C · Record El Niño", F(SANS, 10.5), fill=BODY)
-
-# ---------------------------------------------------------------- zone 2: lead + map
-Z2Y = 120
-lx, lw = MX0, 560
-y = kicker(lx, Z2Y, 1, "EUROPE · UKRAINE")
-y = para(lx, y + 2, "Russian Strikes Hit Kyiv for Third Day, Damaging German Embassy",
-         F(SERIF_B, 35), lw, 40, fill=INK)
-y = para(lx, y + 6,
-         "At least 4 were killed at an Obolon shopping centre and ~24 died across "
-         "Ukraine as Berlin summoned Russia's envoy over Putin's \u201cduplicity.\u201d",
-         F(SANS, 14.5), lw, 20.5)
-sy = y + 10
-hline(lx, lx + lw, sy, 1.1, fill=HAIR)
-stats = ["3RD STRAIGHT DAY", "~24 KILLED NATIONWIDE", "GERMAN EMBASSY DAMAGED"]
-sf = F(SANS_B, 12)
-colw = lw / 3
-for i, s_ in enumerate(stats):
-    cx = lx + colw * i + (16 if i else 0)
-    if i:
-        d.line([((lx + colw * i) * S, (sy + 4) * S), ((lx + colw * i) * S, (sy + 26) * S)],
-               fill=HAIR, width=S)
-    text(cx, sy + 7, s_, sf, fill=ACCENT if i == 0 else INK)
-hline(lx, lx + lw, sy + 32, 1.1, fill=HAIR)
-by = para(lx, sy + 42,
-     "Mayor Vitali Klitschko confirmed the Obolon toll on Thursday morning; in "
-     "Kharkiv, a strike injured nine. President Zelenskyy appealed for F-16 "
-     "ammunition and faster interceptor production.",
-     F(SANS, 13.5), lw, 19.5)
-# pull-quote box filling the space under the lead
-qb = by + 6
-d.rectangle([lx * S, qb * S, (lx + lw) * S, (qb + 54) * S], fill=PANEL)
-d.rectangle([lx * S, qb * S, (lx + 4) * S, (qb + 54) * S], fill=ACCENT)
-text(lx + 16, qb + 8, "DIPLOMATIC FALLOUT", F(SANS_B, 10.5), fill=ACCENT)
-para(lx + 16, qb + 25,
-     "Berlin summons Russian envoy, accusing Putin of \u201cduplicity\u201d after "
-     "strikes damaged the German embassy.",
-     F(SERIF_I, 13.5), lw - 30, 17, fill=INK)
-
-# ---------------------------------------------------------------- world map
-mapx0, mapy0, mapx1, mapy1 = 616, Z2Y, 992, 452
-d.rectangle([mapx0 * S, mapy0 * S, mapx1 * S, mapy1 * S], fill=(230, 223, 209), outline=HAIR, width=S)
-d.rectangle([(mapx0 + 4) * S, (mapy0 + 4) * S, (mapx1 - 4) * S, (mapy1 - 4) * S], outline=HAIR, width=S)
-text(mapx0 + 12, mapy0 + 9, "WORLD DATELINE MAP", F(SANS_B, 11.5), fill=INK)
-text(mapx1 - 12, mapy0 + 9, "3 DEC 2026", F(SANS, 11.5), fill=META, anchor="ra")
-
-gx0, gy0, gx1, gy1 = mapx0 + 10, mapy0 + 34, mapx1 - 10, mapy1 - 26
-
-
-def proj(lon, lat):
-    return (gx0 + (lon + 180) / 360 * (gx1 - gx0),
-            gy0 + (85 - lat) / 145 * (gy1 - gy0))
-
-
-for lon in range(-120, 180, 60):
-    x, _ = proj(lon, 0)
-    d.line([(x * S, gy0 * S), (x * S, gy1 * S)], fill=(226, 220, 204), width=S)
-for lat in range(-30, 90, 30):
-    _, y = proj(0, lat)
-    d.line([(gx0 * S, y * S), (gx1 * S, y * S)], fill=(226, 220, 204), width=S)
-
-NA = [(-168, 65), (-158, 71), (-140, 70), (-128, 70), (-117, 69), (-105, 68), (-95, 69),
-      (-90, 69), (-85, 66), (-82, 62), (-78, 58), (-72, 58), (-68, 55), (-64, 52),
-      (-66, 48), (-70, 44), (-71, 41), (-74, 39), (-75, 35), (-76, 32), (-80, 31),
-      (-81, 26), (-80, 22), (-83, 21), (-87, 21), (-90, 20), (-94, 18), (-97, 16),
-      (-94, 17), (-90, 14), (-86, 13), (-83, 10), (-79, 9), (-81, 12), (-84, 15),
-      (-88, 16), (-92, 15), (-97, 16), (-102, 18), (-105, 20), (-108, 23), (-110, 24),
-      (-113, 28), (-117, 33), (-122, 37), (-124, 42), (-124, 47), (-130, 54),
-      (-140, 60), (-152, 60), (-162, 61)]
-SA = [(-79, 9), (-75, 11), (-71, 12), (-64, 11), (-59, 8), (-54, 6), (-51, 4), (-50, 0),
-      (-44, -3), (-38, -5), (-39, -9), (-40, -13), (-40, -17), (-41, -22), (-48, -26),
-      (-52, -32), (-54, -36), (-58, -39), (-62, -41), (-65, -45), (-67, -49), (-68, -52),
-      (-68, -55), (-70, -54), (-72, -52), (-73, -47), (-73, -42), (-73, -37), (-72, -31),
-      (-70, -24), (-70, -19), (-72, -16), (-75, -15), (-77, -11), (-79, -7), (-80, -4),
-      (-78, 0), (-77, 3), (-78, 6)]
-AF = [(-6, 35), (-2, 35), (3, 37), (9, 37), (11, 34), (15, 32), (20, 32), (25, 32),
-      (30, 31), (32, 31), (34, 28), (35, 24), (37, 22), (39, 20), (40, 15), (42, 12),
-      (44, 11), (48, 11), (51, 12), (50, 15), (48, 10), (46, 5), (42, 0), (41, -5),
-      (40, -10), (39, -15), (37, -19), (35, -23), (33, -27), (31, -30), (27, -33),
-      (21, -34), (18, -33), (16, -29), (14, -23), (13, -18), (12, -13), (12, -6),
-      (10, -1), (9, 4), (6, 4), (2, 6), (-3, 5), (-8, 5), (-12, 8), (-15, 11),
-      (-17, 14), (-17, 17), (-16, 21), (-16, 24), (-15, 27), (-13, 29), (-10, 31),
-      (-8, 33)]
-EU = [(-9, 43), (-9, 37), (-6, 36), (-2, 36), (0, 38), (3, 39), (3, 42), (7, 43),
-      (8, 44), (10, 44), (12, 44), (14, 42), (13, 40), (16, 38), (18, 40), (19, 42),
-      (15, 44), (13, 45), (18, 46), (23, 40), (24, 38), (26, 38), (27, 36), (30, 36),
-      (33, 36), (36, 36), (36, 34), (34, 31), (34, 28), (35, 23), (39, 20), (42, 15),
-      (45, 12), (52, 15), (55, 17), (59, 20), (59, 22), (57, 24), (53, 26), (51, 29),
-      (49, 30), (50, 25), (56, 25), (61, 25), (66, 25), (68, 23), (70, 21), (72, 19),
-      (73, 16), (74, 13), (76, 10), (77, 8), (79, 10), (80, 13), (80, 16), (83, 18),
-      (86, 20), (89, 22), (92, 21), (94, 17), (97, 15), (99, 9), (101, 4), (104, 1),
-      (104, 6), (102, 9), (100, 13), (99, 17), (101, 20), (105, 20), (108, 15),
-      (109, 12), (110, 10), (108, 12), (107, 16), (109, 19), (110, 20), (112, 21),
-      (115, 22), (118, 24), (120, 26), (121, 28), (122, 30), (121, 32), (120, 34),
-      (119, 35), (120, 37), (122, 38), (124, 40), (126, 41), (128, 40), (130, 42),
-      (132, 43), (135, 44), (138, 46), (140, 48), (142, 50), (141, 53), (140, 56),
-      (142, 59), (145, 60), (150, 60), (155, 62), (158, 65), (162, 66), (166, 65),
-      (170, 66), (175, 65), (178, 65), (178, 68), (170, 69), (160, 69), (150, 70),
-      (140, 72), (130, 71), (120, 72), (110, 73), (100, 76), (90, 74), (80, 73),
-      (70, 72), (60, 69), (50, 68), (40, 67), (35, 65), (33, 66), (30, 70), (25, 71),
-      (20, 70), (18, 69), (14, 67), (12, 65), (10, 62), (8, 60), (5, 60), (5, 58),
-      (7, 57), (8, 55), (6, 53), (3, 51), (0, 49), (-2, 48), (-4, 48), (-2, 46),
-      (-2, 44), (-5, 43)]
-AU = [(113, -22), (112, -26), (114, -31), (115, -34), (117, -35), (121, -34), (124, -33),
-      (129, -32), (132, -32), (134, -33), (135, -35), (137, -35), (138, -36), (139, -37),
-      (141, -38), (144, -38), (146, -38), (148, -37), (150, -37), (151, -35), (152, -32),
-      (153, -29), (153, -26), (152, -23), (150, -22), (147, -19), (145, -16), (143, -14),
-      (142, -11), (141, -13), (141, -16), (140, -18), (139, -17), (136, -15), (136, -12),
-      (134, -12), (132, -11), (130, -12), (128, -14), (126, -14), (124, -16), (122, -17),
-      (120, -19), (118, -20), (116, -21)]
-UK = [(-5, 50), (-3, 50), (-1, 51), (0, 52), (1, 52), (0, 54), (-1, 56), (-2, 58),
-      (-4, 58), (-6, 57), (-5, 55), (-6, 53), (-5, 52), (-4, 51)]
-JP = [(130, 31), (132, 33), (134, 34), (136, 35), (138, 35), (140, 36), (141, 38),
-      (141, 40), (141, 42), (142, 44), (143, 43), (142, 41), (141, 39), (140, 37),
-      (139, 35), (137, 34), (135, 34), (133, 33), (131, 32)]
-SUMATRA = [(95, 5), (99, 2), (102, -1), (104, -3), (105, -5), (103, -4), (100, 0), (97, 3)]
-BORNEO = [(109, 1), (112, 3), (115, 4), (117, 5), (119, 2), (118, -1), (116, -3),
-          (113, -3), (110, -2)]
-JAVA = [(106, -6), (109, -7), (112, -7), (114, -8), (113, -9), (109, -8), (106, -7)]
-NG = [(136, -2), (141, -3), (146, -6), (149, -9), (147, -8), (142, -5), (138, -3)]
-
-for poly in (NA, SA, AF, EU, AU, UK, JP, SUMATRA, BORNEO, JAVA, NG):
-    pts = [(x * S, y * S) for x, y in (proj(lon, lat) for lon, lat in poly)]
-    d.polygon(pts, fill=LAND, outline=LAND_EDGE, width=S)
-
-# ocean labels
-oc = F(SERIF_I, 10.5)
-for lon, lat, s_ in [(-38, 28, "ATLANTIC"), (-152, 28, "PACIFIC"), (78, -18, "INDIAN")]:
-    px, py = proj(lon, lat)
-    text(px, py, s_, oc, fill=(168, 160, 144), anchor="mm")
-
-# pins with place labels: (n, lon, lat, label, label side)
-PINS = [(1, 30.5, 50.4, "KYIV", "r"), (2, 56.3, 26.6, "HORMUZ", "b"),
-        (3, -77.0, 38.9, "WASHINGTON", "l"), (4, -150.0, 0.0, "EL NIÑO", "b"),
-        (5, 84.1, 28.4, "NEPAL", "r"), (6, 34.9, 31.0, "ISRAEL", "l")]
-lf = F(SANS_B, 9.5)
-for n, lon, lat, lab, side in PINS:
-    px, py = proj(lon, lat)
-    chip(px, py, n, r=9)
-    if side == "r":
-        text(px + 13, py - 5, lab, lf, fill=INK)
-    elif side == "l":
-        text(px - 13 - tw(lab, lf), py - 5, lab, lf, fill=INK)
+# ---------------------------------------------------------------- co-leads
+CY = 268
+colw = (IW - 20) // 2
+for side in range(2):
+    cx = MX + side * (colw + 20)
+    if side == 0:
+        paste_cover("kyiv.webp", cx, CY, 148, 112)
+        pin_badge(cx + 14, CY + 14, 2, r=9)
+        tx = cx + 160
+        twd = colw - 160
+        text(tx, CY - 2, "KYIV — UKRAINE", F(SANS_B, 9.5), fill=CRIM)
+        for i, ln in enumerate(wrap("Russia Hits Kyiv Mall on Third Day of Daytime Strikes", F(SERIF_B, 16), twd)):
+            text(tx, CY + 10 + i * 19, ln, F(SERIF_B, 16), fill=NAVY)
+        body = ("A missile struck the Obolon shopping centre. About 24 people were killed across Ukraine "
+                "in the day's attacks; an earlier strike damaged the German embassy and the National Opera House.")
+        for i, ln in enumerate(wrap(body, F(SERIF, 10.5), twd)):
+            text(tx, CY + 50 + i * 13.5, ln, F(SERIF, 10.5), fill=BODY)
+        badge(tx, CY + 99, "CONFIRMED · REUTERS / AP", "CONFIRMED")
     else:
-        text(px, py + 13, lab, lf, fill=INK, anchor="ma")
-
-text(mapx0 + 12, mapy1 - 20, "NUMBERED PINS MATCH THE STORIES", F(SANS, 10.5), fill=META)
-
-# ---------------------------------------------------------------- zone 3: middle deck
-Z3Y = 476
-hline(MX0, MX1, Z3Y - 12, 1.1, fill=HAIR)
-for vx in (348, 676):
-    d.line([(vx * S, (Z3Y + 2) * S), (vx * S, 752 * S)], fill=HAIR, width=S)
-
-# col 1 — Hormuz
-x, w = 32, 304
-y = kicker(x, Z3Y, 2, "MIDDLE EAST · HORMUZ")
-y = para(x, y + 2, "Tanker Explodes After Hitting Mine Leaving Strait of Hormuz",
-         F(SERIF_B, 21.5), w, 26, fill=INK)
-para(x, y + 7,
-     "Iran's IRGC said the vessel caught fire on the southern route under US "
-     "air cover as the blockade holds. Tehran also claimed hits on US drones "
-     "over the strait.",
-     F(SANS, 14), w, 20)
-# strait status micro-panel
-py0 = 696
-d.rectangle([x * S, py0 * S, (x + w) * S, (py0 + 50) * S], fill=PANEL, outline=HAIR, width=S)
-text(x + 10, py0 + 7, "STRAIT STATUS", F(SANS_B, 10), fill=META)
-d.ellipse([(x + 10) * S, (py0 + 27) * S, (x + 18) * S, (py0 + 35) * S], fill=ACCENT)
-text(x + 24, py0 + 24, "MINE BLAST · SOUTHERN ROUTE", F(SANS_B, 10.5), fill=INK)
-text(x + 24, py0 + 37, "US BLOCKADE ACTIVE", F(SANS, 10.5), fill=BODY)
-
-# col 2 — Nvidia
-x, w = 360, 304
-y = kicker(x, Z3Y, 3, "US–CHINA · TECH")
-y = para(x, y + 2, "Nvidia Chief Admits Chip Smuggling in Senate Grilling",
-         F(SERIF_B, 21.5), w, 26, fill=INK)
-para(x, y + 7,
-     "CEO Jensen Huang told the Senate Banking Committee some chips were "
-     "smuggled to China, clashing with general counsel Tim Teter's testimony.",
-     F(SANS, 14), w, 20)
-# testimony clash micro-panel
-py0 = 696
-d.rectangle([x * S, py0 * S, (x + w) * S, (py0 + 50) * S], fill=PANEL, outline=HAIR, width=S)
-text(x + 10, py0 + 7, "TESTIMONY CLASH", F(SANS_B, 10), fill=META)
-text(x + 10, py0 + 24, "HUANG, CEO", F(SANS_B, 10.5), fill=INK)
-text(x + 96, py0 + 24, "— admitted chips reached China", F(SANS, 10.5), fill=BODY)
-text(x + 10, py0 + 37, "TETER, COUNSEL", F(SANS_B, 10.5), fill=INK)
-text(x + 118, py0 + 37, "— contradicted him · 12-hr session", F(SANS, 10.5), fill=BODY)
-
-# col 3 — Climate + gauge
-x, w = 688, 304
-y = kicker(x, Z3Y, 4, "GLOBAL · CLIMATE")
-y = para(x, y + 2, "Record El Niño to Last Into 2027 After +2.05°C November",
-         F(SERIF_B, 21.5), w, 26, fill=INK)
-y = para(x, y + 7,
-         "WMO warns the strongest El Niño since 1950 will peak around Dec–Jan. "
-         "The chance of it lasting through March 2027 is near 100%.",
-         F(SANS, 14), w, 20)
-gy = y + 12
-text(x, gy, "NOVEMBER GLOBAL TEMPERATURE", F(SANS_B, 10.5), fill=META)
-gy += 18
-track_w = 196
-d.rectangle([x * S, gy * S, (x + track_w) * S, (gy + 13) * S], fill=TRACK)
-fill_w = track_w * (2.05 / 2.5)
-d.rectangle([x * S, gy * S, (x + fill_w) * S, (gy + 13) * S], fill=ACCENT)
-tick_x = x + track_w * (1.5 / 2.5)
-for yy in range(0, 14, 4):
-    d.line([(tick_x * S, (gy + yy) * S), (tick_x * S, (gy + yy + 2) * S)], fill=INK, width=S)
-text(x + track_w + 10, gy - 3, "+2.05°C", F(SANS_B, 17), fill=ACCENT)
-text(x, gy + 17, "ABOVE PRE-INDUSTRIAL · 1.5°C TICK MARKED", F(SANS, 10), fill=META)
+        paste_cover("elnino.webp", cx, CY, 148, 112)
+        pin_badge(cx + 14, CY + 14, 3, r=9)
+        tx = cx + 160
+        twd = colw - 160
+        text(tx, CY - 2, "GENEVA — CLIMATE · OFFICIAL (WMO)", F(SANS_B, 9.5), fill=CRIM)
+        for i, ln in enumerate(wrap("Strongest El Niño on Record to Peak Within Weeks", F(SERIF_B, 16), twd)):
+            text(tx, CY + 10 + i * 19, ln, F(SERIF_B, 16), fill=NAVY)
+        body = ("The WMO says November hit +2.05°C above pre-industrial levels — a mark models did not "
+                "expect for years. It warns 49 million more people face acute food insecurity by end-2027.")
+        for i, ln in enumerate(wrap(body, F(SERIF, 10.5), twd)):
+            text(tx, CY + 50 + i * 13.5, ln, F(SERIF, 10.5), fill=BODY)
+        # anomaly bar: scale 0..2.5, fill 2.05, tick at 1.5
+        bx, by, bw = tx, CY + 92, twd - 44
+        rect(bx, by + 3, bw, 7, (221, 214, 199))
+        rect(bx, by + 3, bw * 2.05 / 2.5, 7, CRIM)
+        rect(bx + bw * 1.5 / 2.5, by + 1, 1.5, 11, NAVY)
+        text(bx + bw + 5, by - 1, "+2.05°C", F(SANS_B, 11), fill=CRIM)
+        text(bx + bw * 1.5 / 2.5, by + 12, "1.5°", F(SANS, 7.5), fill=META, anchor="ma")
+hline(MX + colw + 10, CY + 2, 1, fill=HAIR, t=108)
 
 # ---------------------------------------------------------------- numbers band
-NB = 764
-d.rectangle([MX0 * S, NB * S, MX1 * S, (NB + 46) * S], fill=(28, 27, 25))
-hline(MX0, MX1, NB, 2.2, fill=ACCENT)
-nums = [("~24", "KILLED IN UKRAINE"), ("3,915", "DECLARED DEAD, NEPAL"),
-        ("+2.05°C", "NOVEMBER HEAT"), ("177–65", "INDIA'S VOTE"),
-        ("19", "NATIONS IN NEPAL TOLL"), ("<$55k", "BITCOIN")]
-nf = F(SERIF_B, 19)
-lf2 = F(SANS_B, 9.5)
-seg = (MX1 - MX0) / 6
-for i, (big, small) in enumerate(nums):
-    cx = MX0 + seg * i + seg / 2
-    text(cx, NB + 7, big, nf, fill=(224, 58, 62) if i == 2 else (247, 244, 236), anchor="ma")
-    text(cx, NB + 31, small, lf2, fill=(170, 164, 152), anchor="ma")
-
-# ---------------------------------------------------------------- zone 4: lower row
-Z4Y = 824
-d.line([(512 * S, (Z4Y + 2) * S), (512 * S, 918 * S)], fill=HAIR, width=S)
-
-x, w = 32, 456
-y = kicker(x, Z4Y, 5, "SOUTH ASIA · NEPAL")
-y = para(x, y + 2, "3,915 Missing in Nepal's August Floods Declared Dead",
-         F(SERIF_B, 19), w, 23.5, fill=INK)
-para(x, y + 5,
-     "The ruling covers 3,292 Nepalis and 623 foreigners from 19 countries. "
-     "The disaster authority's confirmation ends months of limbo, clearing "
-     "families to claim certificates, compensation and benefits.",
-     F(SANS, 13), w, 18.5)
-
-x, w = 536, 456
-y = kicker(x, Z4Y, 6, "MIDDLE EAST · ISRAEL")
-y = para(x, y + 2, "Eisenkot Moves Closer to Unseating Netanyahu",
-         F(SERIF_B, 19), w, 23.5, fill=INK)
-para(x, y + 5,
-     "Allied lawmakers defied Naftali Bennett's rejection of a coalition "
-     "reliant on Israel's main Arab factions \u2014 Bennett's own MPs broke "
-     "ranks to keep the prime minister-elect's bid alive.",
-     F(SANS, 13), w, 18.5)
-
-# ---------------------------------------------------------------- zone 5: in brief
-BY = 930
-d.rectangle([MX0 * S, BY * S, MX1 * S, 1002 * S], fill=PANEL)
-hline(MX0, MX1, BY, 1.6)
-text(MX0 + 14, BY + 8, "IN BRIEF", F(SANS_B, 11.5), fill=ACCENT)
-briefs = [
-    ("RIYADH", "Intercepted Houthi missile debris hits an Olaya office tower, injuring 4."),
-    ("NOBEL", "Norway's Labour Party ousts Peace Prize chair Jørgen Watne Frydnes; Trump calls prize \u201chighly political.\u201d"),
-    ("INDIA", "The Rajya Sabha, India's upper house, passes bills to expand Parliament and redraw the electoral map, 177–65."),
-    ("MARKETS", "Bitcoin falls below $55,000 for the first time since September 2024."),
+NY = 398
+rect(MX, NY, IW, 56, NAVY)
+rect(MX, NY, IW, 2.5, CRIM)
+nums = [
+    ("~24", "KILLED ACROSS\nUKRAINE"),
+    ("3,915", "NEPAL MISSING\nDECLARED DEAD"),
+    ("+2.05°C", "NOVEMBER HEAT\nABOVE PRE-INDUSTRIAL"),
+    ("163", "SHIPS TURNED BACK\nAT HORMUZ"),
+    ("20,000+", "GAZA TENTS\nFLOODED"),
+    ("−9%", "BITCOIN\nIN ONE DAY"),
 ]
-bf = F(SANS, 11.8)
-bfb = F(SANS_B, 11.8)
-d.line([(512 * S, (BY + 26) * S), (512 * S, 998 * S)], fill=HAIR, width=S)
-cells = [(MX0 + 14, BY + 28), (512 + 12, BY + 28), (MX0 + 14, BY + 54), (512 + 12, BY + 54)]
-for (cx, cy), (city, txt_) in zip(cells, briefs):
-    text(cx, cy, city + "  ", bfb, fill=INK)
-    para(cx + tw(city + "  ", bfb), cy, txt_, bf, 468 - tw(city + "  ", bfb) - 14, 14.5)
+cellw = IW / 6
+for i, (big, small) in enumerate(nums):
+    cx = MX + i * cellw + cellw / 2
+    col = (250, 120, 110) if i == 2 else CREAM
+    text(cx, NY + 7, big, F(SERIF_B, 21), fill=col, anchor="ma")
+    for j, ln in enumerate(small.split("\n")):
+        text(cx, NY + 35 + j * 9, ln, F(SANS_B, 7), fill=(198, 205, 218), anchor="ma")
+    if i:
+        rect(MX + i * cellw, NY + 10, 0.8, 36, (58, 74, 99))
+text(MX, NY - 13, "THE DAY IN NUMBERS", F(SANS_B, 9), fill=META)
+
+# ---------------------------------------------------------------- grid + map
+GY = 462
+slotw = (IW - 2 * 18) // 3   # 313
+sloth = 146
+
+MAP = [ln.rstrip("\n") for ln in open(os.path.join(BASE, "assets", "worldgrid.txt"))]
+
+PINS = {  # story number: (lon, lat)
+    1: (56.5, 26.5),    # Hormuz
+    2: (30.5, 50.4),    # Kyiv
+    3: (6.1, 46.2),     # Geneva (WMO)
+    4: (85.3, 27.7),    # Kathmandu
+    5: (-77.0, 38.9),   # Washington
+    6: (35.2, 31.8),    # Jerusalem / Gaza
+    7: (38.7, 9.0),     # Addis Ababa
+}
+
+
+def pin_xy(n, x, y, mw, mh, cols, rows):
+    lon, lat = PINS[n]
+    ci = (lon + 180) / 360 * cols
+    ri = (84 - lat) / 140 * rows
+    return x + 10 + ci * (mw / cols), y + 24 + ri * (mh / rows)
+
+
+def card(x, y, img_name, pin, kicker, headline, body, kind):
+    paste_cover(img_name, x, y, 116, sloth)
+    pin_badge(x + 14, y + 14, pin, r=9)
+    tx = x + 124
+    twd = slotw - 124 - 4
+    text(tx, y + 2, kicker, F(SANS_B, 8), fill=CRIM)
+    ly = y + 13
+    for ln in wrap(headline, F(SERIF_B, 14.5), twd):
+        text(tx, ly, ln, F(SERIF_B, 14.5), fill=NAVY)
+        ly += 17
+    ly += 2
+    for ln in wrap(body, F(SERIF, 10), twd):
+        text(tx, ly, ln, F(SERIF, 10), fill=BODY)
+        ly += 12.5
+    badge(tx, y + sloth - 15, kind, kind)
+
+
+def map_card(x, y):
+    rect(x, y, slotw, sloth, PANEL)
+    d.rectangle([x * S, y * S, (x + slotw) * S - 1, (y + sloth) * S - 1], outline=NAVY, width=S)
+    text(x + 10, y + 7, "WHERE IT HAPPENED", F(SANS_B, 9.5), fill=NAVY)
+    rows = len(MAP)
+    cols = max(len(r) for r in MAP)
+    mw = slotw - 20
+    mh = 90
+    cw = mw / cols
+    ch = mh / rows
+    dot = 1.05
+    for ri, row in enumerate(MAP):
+        for ci, ch_ in enumerate(row):
+            if ch_ == "#":
+                px = x + 10 + ci * cw + cw / 2
+                py = y + 24 + ri * ch + ch / 2
+                d.ellipse([(px - dot) * S, (py - dot) * S, (px + dot) * S, (py + dot) * S], fill=LAND_DOT)
+    OFF = {1: (3, 1), 6: (-3, -2), 7: (0, 2)}
+    for n in PINS:
+        px, py = pin_xy(n, x, y, mw, mh, cols, rows)
+        if n in OFF:
+            px += OFF[n][0]; py += OFF[n][1]
+        r = 6.5
+        d.ellipse([(px - r) * S, (py - r) * S, (px + r) * S, (py + r) * S], fill=CRIM)
+        text(px, py - 0.5, str(n), F(SANS_B, 7.5), fill=CREAM, anchor="ma")
+    text(x + 10, y + sloth - 24, "1 Hormuz · 2 Kyiv · 3 Geneva · 4 Kathmandu", F(SANS, 7.5), fill=META)
+    text(x + 10, y + sloth - 14, "5 Washington · 6/8 Jerusalem–Gaza · 7 Addis Ababa", F(SANS, 7.5), fill=META)
+
+
+gx = [MX, MX + slotw + 18, MX + 2 * (slotw + 18)]
+card(gx[0], GY, "nepal.webp", 4, "KATHMANDU — NEPAL",
+     "Nepal Declares 3,915 Flood Missing Dead",
+     "The ruling lifts the August floods' toll to 5,366, including 623 foreigners. Families can now claim death certificates and state support.",
+     "OFFICIAL")
+card(gx[1], GY, "nvidia.webp", 5, "WASHINGTON — TECH",
+     "Huang Grilled: Chips 'Were Smuggled to China'",
+     "Senators questioned Nvidia's chief for three hours. Warren said he lied to Congress; his counsel's closed-door account contradicted him, lawmakers said.",
+     "CONFIRMED")
+map_card(gx[2], GY)
+card(gx[0], GY + sloth + 14, "israel.webp", 6, "JERUSALEM — ISRAEL",
+     "Eisenkot Nears Power as Bennett Allies Defect",
+     "All six of Bennett's faction partners broke away to negotiate directly with the prime minister-designate, saying voters 'want change'.",
+     "REPORTED")
+card(gx[1], GY + sloth + 14, "ethiopia.webp", 7, "ADDIS ABABA — ETHIOPIA",
+     "Ethiopia Votes for a Presidential System",
+     "Parliament approved the constitutional switch for 2027. Abiy Ahmed is expected to become president in April, for a six-year term.",
+     "OFFICIAL")
+card(gx[2], GY + sloth + 14, "gaza.webp", 8, "GAZA — AID CAMPS",
+     "Storm Floods 20,000 Tents; a Boy, 6, Drowns",
+     "The second major storm in a month swamped camps for the displaced. Hospitals face fuel shortages as winter closes in.",
+     "REPORTED")
+
+# ---------------------------------------------------------------- briefs
+BY = GY + 2 * sloth + 24
+hline(MX, BY - 8, IW, fill=NAVY, t=2)
+text(MX, BY + 2, "ALSO ON THURSDAY", F(SERIF_B, 13), fill=NAVY)
+text(MX + tw("ALSO ON THURSDAY", F(SERIF_B, 13)) + 8, BY + 5, "— 18 more stories, one line each", F(SERIF_I, 10), fill=META)
+
+BRIEFS = [
+    ("RIYADH", "Houthi missile targeted central Riyadh; debris injured 4. Syria says 4 officers died in a Houthi attack on a Saudi base."),
+    ("BEIJING", "Kim Jong Un ends his first state visit to China. Seoul says Beijing has not accepted the North as a nuclear state."),
+    ("MAURITANIA", "IOM: 100+ migrants presumed dead after a Senegal boat ran aground; record 15,754 reached the Canaries in Nov."),
+    ("BRUSSELS", "Rubio warns NATO the Ukraine war could spread; Poland urges shooting down missiles over Ukraine."),
+    ("MOSCOW", "Russia summons UK and French envoys over a disputed Macron–Burnham call both capitals call a forgery."),
+    ("OSLO", "Norway ousts the Nobel Peace Prize committee chair, breaking a 125-year tradition a week before the ceremony."),
+    ("NEW DELHI", "Parliament expands the lower house from 550 to 850 seats; the bill now goes to state legislatures."),
+    ("MARKETS", "Bitcoin fell 9% in a day as tech firms and the NSA urged quantum-resistant encryption; gold rose."),
+    ("EUROPE", "Denmark and France to sign a nuclear-deterrence cooperation declaration, citing Russian sabotage and cyberattacks."),
+    ("PAPUA", "At least 17 killed, including six children, in unrest after independence-anniversary protests; thousands flee."),
+    ("KHARTOUM", "The UAE quits the U.S.-led Sudan peace Quad; the UN condemns a drone strike on an aid guesthouse in Nyala."),
+    ("HAITI", "Haitian and Salvadoran troops retake a power plant and coast-guard headquarters in Carrefour from gangs."),
+    ("GAZA FORCE", "A U.S.-backed stabilisation force says up to 500 troops could deploy in Gaza within 60 days."),
+    ("KENYA", "Commercial oil production begins in Turkana County; the first target is 20,000 barrels a day."),
+    ("OTTAWA", "PM Carney says Canada will miss its 2030 Paris climate target and will switch to new indicators."),
+    ("CARACAS", "Opposition figure Edmundo González returns from exile in Madrid after more than two years away."),
+    ("ORBIT", "The Pentagon says China tested a kinetic anti-satellite weapon in orbit, leaving no debris cloud."),
+    ("MADRID", "Spain's PP and Vox open talks to form a government after the election upset Sánchez's left bloc."),
+]
+
+bcolw = (IW - 2 * 18) // 3
+bcolh = [0, 0, 0]
+for i, (lead, body) in enumerate(BRIEFS):
+    c = i % 3
+    bx = MX + c * (bcolw + 18)
+    by = BY + 24 + bcolh[c]
+    f_lead = F(SANS_B, 10)
+    f_body = F(SANS, 10)
+    lead_s = lead + " — "
+    lines = wrap(body, f_body, bcolw - tw(lead_s, f_lead))
+    text(bx, by, lead_s, f_lead, fill=CRIM)
+    text(bx + tw(lead_s, f_lead), by, lines[0], f_body, fill=BODY)
+    ly = by + 11.5
+    rest = " ".join(lines[1:])
+    for ln in wrap(rest, f_body, bcolw):
+        text(bx, ly, ln, f_body, fill=BODY)
+        ly += 11.5
+    bcolh[c] = ly - (BY + 24) + 3
+
+# ---------------------------------------------------------------- footer
+FY = 958
+rect(MX, FY, IW, 46, PANEL)
+rect(MX, FY, IW, 1.5, CRIM)
+text(MX + 10, FY + 8, "SOURCING — ", F(SANS_B, 8.5), fill=NAVY)
+text(MX + 10 + tw("SOURCING — ", F(SANS_B, 8.5)), FY + 8,
+     "CONFIRMED: multiple wires agree · OFFICIAL: state or agency statement · REPORTED: single-party claim · Art: original editorial woodcuts",
+     F(SANS, 8.5), fill=BODY)
+text(MX + 10, FY + 24, "DATE CHECK — ", F(SANS_B, 8.5), fill=NAVY)
+text(MX + 10 + tw("DATE CHECK — ", F(SANS_B, 8.5)), FY + 24,
+     "Every story above is dated Thursday 3 December 2026 (UTC). Excluded as NOT 3 Dec: Warren Buffett's death (1 Dec).",
+     F(SANS, 8.5), fill=BODY)
 
 # ---------------------------------------------------------------- save
 out = img.resize((1024, 1024), Image.LANCZOS)
-outp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "entry.png")
-out.save(outp, format="PNG", optimize=True)
-print("wrote", outp, out.size, os.path.getsize(outp), "bytes")
+out.save(os.path.join(BASE, "entry-v5.png"))
+print("saved entry-v5.png", os.path.getsize(os.path.join(BASE, "entry-v5.png")), "bytes")

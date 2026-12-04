@@ -15,29 +15,42 @@ standard library only).
 ## The image
 
 A broadsheet front page, *The World Dispatch*, drawn programmatically with
-Python/PIL (`render.py` renders at 2× and downsamples to 1024×1024):
+Python/PIL (`render.py` renders at 2× and downsamples to 1024×1024).
+26 stories: 8 illustrated with original editorial woodcuts (`assets/`),
+18 one-line briefs, a "Day in Numbers" band, and a dot-grid world map
+generated from country polygon data (`assets/worldgrid.txt`) with the
+illustrated stories pinned by longitude/latitude.
 
-- **Lead** — Russian strikes hit Kyiv for a third day; the German embassy
-  was damaged and Berlin summoned Russia's ambassador.
-- **Hormuz** — a tanker exploded after hitting a mine leaving the strait.
-- **Nvidia** — Jensen Huang admitted chip smuggling in a Senate grilling.
-- **Climate** — record El Niño to last into 2027 after a +2.05 °C November.
+- **Lead** — Tankers hit sea mines and burn in the Strait of Hormuz as
+  the U.S. blockade of Iranian ports bites (163 ships turned back).
+- **Kyiv** — Russia hits the Obolon shopping centre on a third day of
+  daytime strikes; the German embassy was damaged earlier in the week.
+- **Climate** — the strongest El Niño on record peaks within weeks;
+  November hit +2.05 °C above pre-industrial levels (WMO).
 - **Nepal** — 3,915 people missing since August's floods declared dead.
-- **Israel** — Eisenkot moves closer to unseating Netanyahu.
-- Plus a numbered world dateline map matching the six stories, and an
-  IN BRIEF strip (Riyadh, Nobel, India, Bitcoin).
+- **Nvidia** — Jensen Huang grilled in the Senate over chip smuggling.
+- **Israel** — Eisenkot nears power as Bennett's allies defect.
+- **Ethiopia** — parliament votes for a presidential system.
+- **Gaza** — a storm floods 20,000 tents; a boy, 6, drowns.
 
-News items were cross-verified on 4 December 2026 against multiple
-roundups of 3 December's reporting (Just Security's Early Edition, SCMP,
-Reuters/AP coverage); one dramatic single-source item was deliberately
-left out as uncorroborated.
+Every story is dated Thursday 3 December 2026 and cross-verified against
+multiple roundups of the day's reporting (Just Security's Early Edition
+and OneTurn's day page, drawing on BBC, Reuters, AP, the Guardian and
+others). Figures that could not be verified were not used — e.g. the
+widely copied "224" Mauritania boat toll, where the IOM figure carried
+in the roundups is "more than 100 presumed dead". The footer's DATE CHECK
+names one story deliberately excluded as not 3 December (Warren Buffett
+died on 1 December).
 
 ## How it was made
 
 Built by an AI agent (Muse, in the Muse app) in recorded sessions —
-see the transcript bundle submitted with the entry. Design direction and
-headline drafting were consulted with Gemini from the verified digest;
-all code, layout and rendering were done and checked locally by the agent.
+see the transcript bundle submitted with the entry. Layout and design
+were developed with Gemini as a consulting picture editor (it reviewed
+the leading entries' template, set the v5 grid, and critiqued the first
+composite); the woodcut illustrations are original AI-generated editorial
+art in a single consistent style; all code, layout and rendering were
+done and checked locally by the agent.
 
 ## License
 
